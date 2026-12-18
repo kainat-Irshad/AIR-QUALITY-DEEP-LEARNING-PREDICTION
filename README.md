@@ -115,19 +115,30 @@ lower than the validation error because the test period varies less, not because
 leakage, since the test split was used only once.
 
 ## API, integration and deployment (Member 4)
+**Deployed app:** https://air-quality-deep-learning-predictio.vercel.app/
 
-TODO: Member 4 adds the API usage, the deployed web app link, deployment steps, test
-results and known limitations here.
+The app is a FastAPI service with a web dashboard (Dashboard, Compare cities, Model performance). It gets the last 24 hours of readings live from Open-Meteo and predicts the next-hour PM2.5. The LSTM runs with numpy (`app/numpy_model.py`, weights in `checkpoints/selected_weights.npz`) so the app fits on Vercel without PyTorch. A test checks that its output matches the PyTorch model.
 
-For Member 4: load the model with `load_checkpoint("checkpoints/selected.pt")`. The
-input is `(batch, 24, 16)` with features in the order of `src/data/config.py`, and the
-output is standardised PM2.5, converted back with `inverse_target` and
-`data/processed/scaler.json`. `make_inference_window` in `src/data/preprocessing.py`
-builds a model input from recent history. Use the CPU-only PyTorch build when deploying.
+Run locally:
 
-## Known limitations
+    pip install -r requirements-dev.txt
+    python -m uvicorn app.main:app --reload
 
-- Each experiment was run once with one random seed.
-- Islamabad and Rawalpindi have nearly identical data, so they are not independent.
-- MLflow records (`mlruns/`, `mlflow.db`) are local and not in the repository.
+Then open http://127.0.0.1:8000 (API docs at /docs).
+
+API:
+
+| Endpoint | Use |
+|---|---|
+| GET `/api/health` | Checks that the model is loaded |
+| GET `/api/forecast/{city}` | Live next-hour prediction, last 24 hours and backtest. Cities: Lahore, Islamabad, Rawalpindi, Sialkot, Karachi |
+| POST `/api/predict` | Prediction from your own 24 hourly readings (timestamp, pm2_5, pm10, carbon_monoxide, nitrogen_dioxide, sulphur_dioxide, ozone) |
+
+Deployment (Vercel): push to GitHub, import the repository in Vercel (FastAPI preset), deploy. `requirements.txt` holds only what the live app needs. Training tools are in `requirements-dev.txt`.
+
+Tests: `python -m pytest -q` runs 18 tests (data, valid and invalid API input, model loading, end-to-end forecast, numpy vs PyTorch). All pass.
+
+Limitations: data comes from Open-Meteo CAMS model estimates, not ground sensors. The model predicts one hour ahead only. The app needs internet, and the first request on Vercel can be slow. The category shown for an hourly value is approximate, because US AQI bands are defined for 24-hour averages.
+
+ot in the repository.
 - The model predicts one hour ahead and needs the previous 24 hours as input.
