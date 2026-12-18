@@ -1,0 +1,9 @@
+data/raw
+mlruns
+mlflow.db
+reports
+docs
+tests
+checkpoints/best.pt
+checkpoints/*.pt
+__pycache__

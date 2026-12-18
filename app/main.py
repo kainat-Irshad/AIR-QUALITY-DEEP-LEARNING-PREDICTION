@@ -1,19 +1,19 @@
+import os
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
-#main.py using httpx
+
 import httpx
 import numpy as np
 import pandas as pd
-import torch
 from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse
 from pydantic import BaseModel
 
 from src.data.config import CITIES, POLLUTANTS, ROOT
 from src.data.preprocessing import inverse_target, load_scaler, make_inference_window
-from src.model import load_checkpoint
+from app.numpy_model import NumpyLSTM
 
 COORDS = {"Lahore": (31.5204, 74.3587), "Islamabad": (33.6844, 73.0479),
           "Rawalpindi": (33.5651, 73.0169), "Sialkot": (32.4945, 74.5229),
@@ -21,15 +21,13 @@ COORDS = {"Lahore": (31.5204, 74.3587), "Islamabad": (33.6844, 73.0479),
 URL = "https://air-quality-api.open-meteo.com/v1/air-quality"
 
 app = FastAPI(title="AirCast Pakistan")
-model, config = load_checkpoint(ROOT / "checkpoints" / "selected.pt")
+model = NumpyLSTM(ROOT / "checkpoints" / "selected_weights.npz")
 scaler = load_scaler()
 _cache = {}
 
 
 def predict(history, city):
-    x = torch.from_numpy(make_inference_window(history, city, scaler))
-    with torch.no_grad():
-        y = model(x).numpy().ravel()
+    y = model(make_inference_window(history, city, scaler)).ravel()
     return float(inverse_target(y, scaler)[0])
 
 
@@ -68,6 +66,8 @@ def keep_warm():
 
 @app.on_event("startup")
 def start_preload():
+    if os.environ.get("VERCEL"):  # serverless: no background threads
+        return
     threading.Thread(target=keep_warm, daemon=True).start()
 
 
@@ -82,7 +82,7 @@ def home():
 
 @app.get("/api/health")
 def health():
-    return {"status": "ok", "model_loaded": True, "hidden_size": config["hidden_size"]}
+    return {"status": "ok", "model_loaded": True, "hidden_size": model.hidden_size}
 
 
 @app.get("/api/forecast/{city}")
