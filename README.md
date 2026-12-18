@@ -16,7 +16,7 @@ the project root (the folder containing `requirements.txt`):
 python -m venv C:\aqenv
 C:\aqenv\Scripts\Activate.ps1          # Linux/Mac: source <env>/bin/activate
 pip install torch --index-url https://download.pytorch.org/whl/cpu
-pip install -r requirements.txt
+pip install -r requirements-dev.txt
 python -m src.data.prepare
 python -m pytest -q
 python -m src.model                     # should print torch.Size([4, 1])
@@ -33,7 +33,9 @@ MLflow history. Always run `python -m src...` from the project root.
 | `src/data/` | Data preparation and sequences (Member 1) |
 | `src/model.py`, `src/train.py` | LSTM model and training with MLflow logging (Member 2) |
 | `src/run_experiments.py`, `src/evaluate.py` | Experiments and final evaluation (Member 3) |
+| `app/` | FastAPI service and web dashboard (Member 4) |
 | `checkpoints/selected.pt` | Final selected model |
+| `checkpoints/selected_weights.npz` | Same weights, used by the live app without PyTorch |
 | `data/processed/scaler.json` | Scaler for converting predictions back to µg/m³ |
 | `reports/` | Plots, comparison report and MLflow screenshots |
 | `docs/DATASET.md` | Dataset columns, decisions and handover notes |
@@ -115,16 +117,23 @@ lower than the validation error because the test period varies less, not because
 leakage, since the test split was used only once.
 
 ## API, integration and deployment (Member 4)
+
 **Deployed app:** https://air-quality-deep-learning-predictio.vercel.app/
 
-The app is a FastAPI service with a web dashboard (Dashboard, Compare cities, Model performance). It gets the last 24 hours of readings live from Open-Meteo and predicts the next-hour PM2.5. The LSTM runs with numpy (`app/numpy_model.py`, weights in `checkpoints/selected_weights.npz`) so the app fits on Vercel without PyTorch. A test checks that its output matches the PyTorch model.
+The app is a FastAPI service with a web dashboard (Dashboard, Compare cities, Model
+performance). It gets the last 24 hours of readings live from Open-Meteo and predicts
+the next-hour PM2.5. The LSTM runs with numpy (`app/numpy_model.py`, weights in
+`checkpoints/selected_weights.npz`) so the app fits on Vercel without PyTorch. A test
+checks that its output matches the PyTorch model.
 
 Run locally:
 
-    pip install -r requirements-dev.txt
-    python -m uvicorn app.main:app --reload
+```
+pip install -r requirements-dev.txt
+python -m uvicorn app.main:app --reload
+```
 
-Then open http://127.0.0.1:8000 (API docs at /docs).
+Then open http://127.0.0.1:8000 (API docs at `/docs`).
 
 API:
 
@@ -134,11 +143,21 @@ API:
 | GET `/api/forecast/{city}` | Live next-hour prediction, last 24 hours and backtest. Cities: Lahore, Islamabad, Rawalpindi, Sialkot, Karachi |
 | POST `/api/predict` | Prediction from your own 24 hourly readings (timestamp, pm2_5, pm10, carbon_monoxide, nitrogen_dioxide, sulphur_dioxide, ozone) |
 
-Deployment (Vercel): push to GitHub, import the repository in Vercel (FastAPI preset), deploy. `requirements.txt` holds only what the live app needs. Training tools are in `requirements-dev.txt`.
+Deployment (Vercel): push to GitHub, import the repository in Vercel (FastAPI preset),
+deploy. `requirements.txt` holds only what the live app needs. Training tools are in
+`requirements-dev.txt`.
 
-Tests: `python -m pytest -q` runs 18 tests (data, valid and invalid API input, model loading, end-to-end forecast, numpy vs PyTorch). All pass.
+Tests: `python -m pytest -q` runs 18 tests (data, valid and invalid API input, model
+loading, end-to-end forecast, numpy vs PyTorch). All pass.
 
-Limitations: data comes from Open-Meteo CAMS model estimates, not ground sensors. The model predicts one hour ahead only. The app needs internet, and the first request on Vercel can be slow. The category shown for an hourly value is approximate, because US AQI bands are defined for 24-hour averages.
+Limitations of the app: data comes from Open-Meteo CAMS model estimates, not ground
+sensors. The app needs internet, and the first request on Vercel can be slow. The
+category shown for an hourly value is approximate, because US AQI bands are defined for
+24-hour averages.
 
-ot in the repository.
+## Known limitations
+
+- Each experiment was run once with one random seed.
+- Islamabad and Rawalpindi have nearly identical data, so they are not independent.
+- MLflow records (`mlruns/`, `mlflow.db`) are local and not in the repository.
 - The model predicts one hour ahead and needs the previous 24 hours as input.
